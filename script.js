@@ -61,8 +61,9 @@ if (canvas) {
       this.alpha = Math.random() * 0.45 + 0.15;
       this.alphaVel = (Math.random() - 0.5) * 0.006;
       this.angle = Math.random() * Math.PI * 2;
-      // 55% Neon Pink, 45% Sky Aqua
-      this.isPink = Math.random() > 0.45;
+      this.pulseSpeed = Math.random() * 0.02 + 0.005;
+      // 60% Electric Cobalt Blue, 40% Ice Cyan
+      this.isCobalt = Math.random() > 0.40;
     }
 
     update() {
@@ -94,13 +95,13 @@ if (canvas) {
     draw() {
       ctx.beginPath();
       ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-      if (this.isPink) {
-        ctx.fillStyle = `rgba(247, 37, 133, ${this.alpha})`;
-        ctx.shadowColor = 'rgba(247, 37, 133, 0.55)';
-        ctx.shadowBlur = 5;
+      if (this.isCobalt) {
+        ctx.fillStyle = `rgba(41, 121, 255, ${this.alpha})`;
+        ctx.shadowColor = 'rgba(41, 121, 255, 0.65)';
+        ctx.shadowBlur = 6;
       } else {
-        ctx.fillStyle = `rgba(76, 201, 240, ${this.alpha * 0.9})`;
-        ctx.shadowColor = 'rgba(76, 201, 240, 0.45)';
+        ctx.fillStyle = `rgba(56, 189, 248, ${this.alpha * 0.9})`;
+        ctx.shadowColor = 'rgba(56, 189, 248, 0.45)';
         ctx.shadowBlur = 4;
       }
       ctx.fill();
@@ -108,12 +109,144 @@ if (canvas) {
     }
   }
 
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   // Optimize particle count for screen size and 60fps smoothness
   const particleCount = Math.min(65, Math.max(30, Math.floor((window.innerWidth * window.innerHeight) / 25000)));
   const particles = Array.from({ length: particleCount }, () => new Particle());
 
+  // ── Floating code glyphs drifting up like bubbles ──
+  const GLYPHS = ['</>', '{ }', '=>', '( )', '[ ]', ';', '#', '$', '01', '&&', '//', 'fn', 'py', 'js', '<div>', '++', '!=', '::'];
+  class Glyph {
+    constructor() { this.reset(true); }
+    reset(initial = false) {
+      this.text = GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+      this.x = Math.random() * width;
+      this.y = initial ? Math.random() * height : height + 40;
+      this.size = Math.random() * 10 + 11;
+      this.vy = -(Math.random() * 0.25 + 0.12);
+      this.sway = Math.random() * Math.PI * 2;
+      this.rot = (Math.random() - 0.5) * 0.6;
+      this.vrot = (Math.random() - 0.5) * 0.004;
+      this.alpha = Math.random() * 0.12 + 0.06;
+      this.cyan = Math.random() > 0.5;
+    }
+    update() {
+      this.sway += 0.01;
+      this.x += Math.sin(this.sway) * 0.25;
+      this.y += this.vy;
+      this.rot += this.vrot;
+      // Glyphs gently dodge the cursor too
+      const dx = this.x - targetMouseX, dy = this.y - targetMouseY;
+      const d = Math.hypot(dx, dy);
+      if (d < 120 && d > 0) {
+        this.x += (dx / d) * (1 - d / 120) * 1.5;
+        this.y += (dy / d) * (1 - d / 120) * 1.5;
+      }
+      if (this.y < -40) this.reset();
+    }
+    draw() {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.rot);
+      ctx.font = `600 ${this.size}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = this.cyan ? `rgba(56, 189, 248, ${this.alpha})` : `rgba(96, 165, 250, ${this.alpha})`;
+      ctx.fillText(this.text, 0, 0);
+      ctx.restore();
+    }
+  }
+  const glyphs = reduceMotion ? [] : Array.from({ length: Math.min(18, Math.floor(width / 90)) }, () => new Glyph());
+
+  // ── Shooting stars / comets streaking across the sky ──
+  const meteors = [];
+  function spawnMeteor() {
+    const fromLeft = Math.random() > 0.5;
+    const speed = Math.random() * 6 + 9;
+    const angle = (Math.random() * 0.35 + 0.25) * (fromLeft ? 1 : -1);
+    meteors.push({
+      x: fromLeft ? Math.random() * width * 0.6 : width * 0.4 + Math.random() * width * 0.6,
+      y: -20 - Math.random() * height * 0.2,
+      vx: Math.sin(angle) * speed,
+      vy: Math.cos(angle) * speed,
+      len: Math.random() * 120 + 110,
+      life: 1
+    });
+  }
+  function meteorLoop() {
+    if (!document.hidden) spawnMeteor();
+    setTimeout(meteorLoop, 2200 + Math.random() * 4200);
+  }
+  if (!reduceMotion) setTimeout(meteorLoop, 1500);
+
+  function drawMeteors() {
+    for (let i = meteors.length - 1; i >= 0; i--) {
+      const m = meteors[i];
+      m.x += m.vx; m.y += m.vy; m.life -= 0.008;
+      const sp = Math.hypot(m.vx, m.vy);
+      const tx = m.x - (m.vx / sp) * m.len, ty = m.y - (m.vy / sp) * m.len;
+      const g = ctx.createLinearGradient(m.x, m.y, tx, ty);
+      g.addColorStop(0, `rgba(224, 242, 254, ${0.9 * m.life})`);
+      g.addColorStop(0.15, `rgba(56, 189, 248, ${0.6 * m.life})`);
+      g.addColorStop(1, 'rgba(41, 121, 255, 0)');
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y); ctx.lineTo(tx, ty);
+      ctx.strokeStyle = g; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 2, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${m.life})`;
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.9)'; ctx.shadowBlur = 12;
+      ctx.fill(); ctx.shadowBlur = 0;
+      if (m.life <= 0 || m.y > height + 200 || m.x < -300 || m.x > width + 300) meteors.splice(i, 1);
+    }
+  }
+
+  // ── Click to launch a burst of sparks + shockwave ring ──
+  const sparks = [];
+  const rings = [];
+  window.addEventListener('pointerdown', (e) => {
+    if (document.body.classList.contains('landing-active')) return;
+    rings.push({ x: e.clientX, y: e.clientY, r: 4, life: 1 });
+    const n = reduceMotion ? 0 : 22;
+    for (let i = 0; i < n; i++) {
+      const a = (Math.PI * 2 * i) / n + Math.random() * 0.3;
+      const s = Math.random() * 3.5 + 1.5;
+      sparks.push({ x: e.clientX, y: e.clientY, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, size: Math.random() * 2 + 1, cyan: Math.random() > 0.5 });
+    }
+    // Nearby particles get flung outward by the blast
+    particles.forEach(p => {
+      const dx = p.x - e.clientX, dy = p.y - e.clientY, d = Math.hypot(dx, dy);
+      if (d < 220 && d > 0) { p.x += (dx / d) * (220 - d) * 0.25; p.y += (dy / d) * (220 - d) * 0.25; }
+    });
+  }, { passive: true });
+
+  function drawBursts() {
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.r += 4.5; r.life -= 0.025;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${r.life * 0.7})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      if (r.life <= 0) rings.splice(i, 1);
+    }
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      s.x += s.vx; s.y += s.vy; s.vx *= 0.95; s.vy = s.vy * 0.95 + 0.04; s.life -= 0.022;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+      ctx.fillStyle = s.cyan ? `rgba(56, 189, 248, ${s.life})` : `rgba(41, 121, 255, ${s.life})`;
+      ctx.fill();
+      if (s.life <= 0) sparks.splice(i, 1);
+    }
+  }
+
   function animateParticles() {
     ctx.clearRect(0, 0, width, height);
+
+    glyphs.forEach(g => { g.update(); g.draw(); });
 
     // Draw connecting constellation lines
     const maxDist = 125;
@@ -128,10 +261,21 @@ if (canvas) {
           ctx.beginPath();
           ctx.moveTo(particles[i].x, particles[i].y);
           ctx.lineTo(particles[j].x, particles[j].y);
-          ctx.strokeStyle = `rgba(76, 201, 240, ${lineAlpha * 1.5})`;
+          ctx.strokeStyle = `rgba(41, 121, 255, ${lineAlpha * 1.6})`;
           ctx.lineWidth = 0.65;
           ctx.stroke();
         }
+      }
+      // Particles near the cursor reach out and link to it
+      const mx = particles[i].x - targetMouseX, my = particles[i].y - targetMouseY;
+      const md = Math.sqrt(mx * mx + my * my);
+      if (md < 190) {
+        ctx.beginPath();
+        ctx.moveTo(particles[i].x, particles[i].y);
+        ctx.lineTo(targetMouseX, targetMouseY);
+        ctx.strokeStyle = `rgba(56, 189, 248, ${(1 - md / 190) * 0.35})`;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
       }
     }
 
@@ -140,6 +284,9 @@ if (canvas) {
       p.update();
       p.draw();
     });
+
+    drawMeteors();
+    drawBursts();
 
     requestAnimationFrame(animateParticles);
   }
@@ -160,8 +307,8 @@ window.addEventListener('scroll', () => {
 const appHeader = document.querySelector('.app-header');
 window.addEventListener('scroll', () => {
   if (window.scrollY > 30) {
-    appHeader.style.borderColor = 'rgba(247, 37, 133, 0.4)';
-    appHeader.style.boxShadow = '0 4px 20px rgba(247, 37, 133, 0.2), 0 4px 20px rgba(0,0,0,0.6)';
+    appHeader.style.borderColor = 'rgba(41, 121, 255, 0.4)';
+    appHeader.style.boxShadow = '0 4px 20px rgba(41, 121, 255, 0.25), 0 4px 20px rgba(0,0,0,0.6)';
   } else {
     appHeader.style.borderColor = 'var(--theme-base-300)';
     appHeader.style.boxShadow = 'none';
@@ -357,3 +504,178 @@ window.addEventListener('scroll', () => {
   runSequence();
 })();
 
+
+/* ══════════════════════════════════════════════════════════════════
+   FIELD OPS: Deployment pipeline, interactive terminal, ops status bar
+   ══════════════════════════════════════════════════════════════════ */
+
+// 1. Pipeline: steps light up one by one, in a loop, once the section is on screen
+(function initPipeline() {
+  const pipeline = document.getElementById('fde-pipeline');
+  if (!pipeline) return;
+  const nodes = [...pipeline.querySelectorAll('.pipe-node')];
+  let step = 0;
+  let timer = null;
+
+  function tick() {
+    nodes.forEach((n, i) => {
+      const status = n.querySelector('.pipe-status');
+      n.classList.toggle('is-running', i === step);
+      n.classList.toggle('is-done', i < step);
+      status.textContent = i === step ? 'running…' : i < step ? '✓ done' : 'queued';
+    });
+    pipeline.style.setProperty('--progress', `${(step / (nodes.length - 1)) * 100}%`);
+    step = (step + 1) % (nodes.length + 1);
+    if (step === 0) {
+      // Short pause with everything done, then loop back to Discover
+      nodes.forEach(n => { n.classList.remove('is-running'); n.classList.add('is-done'); n.querySelector('.pipe-status').textContent = '✓ done'; });
+    }
+  }
+
+  new IntersectionObserver((entries) => {
+    entries.forEach(e => {
+      if (e.isIntersecting && !timer) { tick(); timer = setInterval(tick, 1600); }
+      else if (!e.isIntersecting && timer) { clearInterval(timer); timer = null; }
+    });
+  }, { threshold: 0.25 }).observe(pipeline);
+})();
+
+// 2. Interactive terminal
+(function initTerminal() {
+  const out = document.getElementById('terminal-output');
+  const input = document.getElementById('terminal-input');
+  const body = document.getElementById('terminal-body');
+  if (!out || !input) return;
+
+  const history = [];
+  let histIdx = 0;
+  let busy = false;
+
+  const esc = (t) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  function print(html, cls = '') {
+    const line = document.createElement('div');
+    line.className = 'term-line ' + cls;
+    line.innerHTML = html;
+    out.appendChild(line);
+    body.scrollTop = body.scrollHeight;
+  }
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+
+  async function printSlow(lines, delay = 260) {
+    busy = true;
+    for (const [html, cls] of lines) { print(html, cls); await wait(delay); }
+    busy = false;
+  }
+
+  const COMMANDS = {
+    help: () => print(
+      `available commands:<br>` +
+      `  <span class="t-cmd">whoami</span>      who is this engineer<br>` +
+      `  <span class="t-cmd">deploy</span>      run a (simulated) deployment<br>` +
+      `  <span class="t-cmd">projects</span>    list shipped work<br>` +
+      `  <span class="t-cmd">skills</span>      show the field kit<br>` +
+      `  <span class="t-cmd">contact</span>     how to reach me<br>` +
+      `  <span class="t-cmd">sudo hire-me</span> you know what this does<br>` +
+      `  <span class="t-cmd">clear</span>       clear the screen`),
+    whoami: () => print(
+      `<span class="t-key">name</span>      Abhiram Nambiar PK<br>` +
+      `<span class="t-key">role</span>      CSE student @ SRM IST · aspiring FDE<br>` +
+      `<span class="t-key">focus</span>     data pipelines · APIs · full-stack platforms<br>` +
+      `<span class="t-key">base</span>      Kannur, Kerala, India<br>` +
+      `<span class="t-key">mode</span>      learn the problem → build → ship → repeat`),
+    skills: () => print(
+      `<span class="t-key">languages</span>  python, c/c++, javascript, sql, html/css<br>` +
+      `<span class="t-key">backend</span>    fastapi, node.js<br>` +
+      `<span class="t-key">frontend</span>   react, tailwind css<br>` +
+      `<span class="t-key">data</span>       mysql, postgresql, etl, star schema, medallion architecture<br>` +
+      `<span class="t-key">tools</span>      git, github, linux, vs code, numpy`),
+    projects: () => print(
+      `<span class="t-ok">01</span> metadata-warehouse   medallion arch · ETL → MySQL · star schema · FastAPI<br>` +
+      `<span class="t-ok">02</span> flood-research-portal react · supabase auth · role-based access · GIS/KML<br>` +
+      `<span class="t-ok">03</span> oss-discovery        client-side search index · multi-criteria filters<br>` +
+      `<span class="t-dim">→ github.com/abhiram-nambiar</span>`),
+    contact: () => print(`email   <a href="mailto:abhiram.nambiar44@gmail.com">abhiram.nambiar44@gmail.com</a><br>github  <a href="https://github.com/abhiram-nambiar" target="_blank">github.com/abhiram-nambiar</a><br>linkedin <a href="https://linkedin.com/in/abhiram-nambiar" target="_blank">linkedin.com/in/abhiram-nambiar</a>`),
+    clear: () => { out.innerHTML = ''; },
+    ls: () => print(`about.txt  projects/  toolkit.lock  deploy.sh`),
+    'cat about.txt': () => COMMANDS.whoami(),
+    './deploy.sh': () => COMMANDS.deploy(),
+    deploy: () => printSlow([
+      [`<span class="t-dim">[00:00]</span> ▸ connecting to client environment…`],
+      [`<span class="t-dim">[00:01]</span> ▸ discovery: interviewing users <span class="t-ok">✓</span>`],
+      [`<span class="t-dim">[00:02]</span> ▸ prototype: building working demo <span class="t-ok">✓</span>`],
+      [`<span class="t-dim">[00:03]</span> ▸ integrate: mapping data sources <span class="t-ok">✓</span>`],
+      [`<span class="t-dim">[00:04]</span> ▸ tests: <span class="t-ok">all passing</span>`],
+      [`<span class="t-dim">[00:05]</span> ▸ shipping to production…`],
+      [`<span class="t-ok">✔ deployed.</span> users are happy. starting next iteration ↻`, 't-strong'],
+    ], 380),
+    'sudo hire-me': () => printSlow([
+      [`[sudo] password for recruiter: ********`],
+      [`<span class="t-ok">✔ permission granted.</span> opening mail client…`, 't-strong'],
+    ], 500).then(() => { window.location.href = 'mailto:abhiram.nambiar44@gmail.com?subject=Let%27s%20talk%20about%20a%20role'; }),
+    'hire-me': () => print(`<span class="t-err">permission denied.</span> try <span class="t-cmd">sudo hire-me</span>`),
+    sudo: () => print(`usage: sudo &lt;command&gt;. maybe try <span class="t-cmd">sudo hire-me</span>?`),
+  };
+
+  function run(raw) {
+    const cmd = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+    print(`<span class="term-prompt">abhiram@field-ops:~$</span> ${esc(raw)}`, 't-echo');
+    if (!cmd) return;
+    history.push(raw); histIdx = history.length;
+    const fn = COMMANDS[cmd];
+    if (fn) fn();
+    else print(`<span class="t-err">command not found:</span> ${esc(cmd)}. type <span class="t-cmd">help</span>`);
+  }
+
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !busy) { run(input.value); input.value = ''; }
+    else if (e.key === 'ArrowUp' && history.length) { histIdx = Math.max(0, histIdx - 1); input.value = history[histIdx]; e.preventDefault(); }
+    else if (e.key === 'ArrowDown' && history.length) { histIdx = Math.min(history.length, histIdx + 1); input.value = history[histIdx] || ''; e.preventDefault(); }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      const match = Object.keys(COMMANDS).find(c => c.startsWith(input.value.toLowerCase()) && input.value);
+      if (match) input.value = match;
+    }
+  });
+
+  document.querySelectorAll('.terminal-hints button').forEach(btn => {
+    btn.addEventListener('click', () => { if (!busy) run(btn.dataset.cmd); input.focus({ preventScroll: true }); });
+  });
+  body.addEventListener('click', () => input.focus({ preventScroll: true }));
+
+  // Boot message when the terminal first scrolls into view
+  let booted = false;
+  new IntersectionObserver((entries, obs) => {
+    if (entries[0].isIntersecting && !booted) {
+      booted = true; obs.disconnect();
+      printSlow([
+        [`<span class="t-dim">field-ops shell v1.0. session opened</span>`],
+        [`welcome, visitor. type <span class="t-cmd">help</span> or click a command below.`],
+      ], 350);
+    }
+  }, { threshold: 0.4 }).observe(body);
+})();
+
+// 3. Ops status bar: live IST clock, uptime, current section
+(function initStatusBar() {
+  const clock = document.getElementById('ops-clock');
+  const uptime = document.getElementById('ops-uptime');
+  const sectionEl = document.getElementById('ops-section');
+  if (!clock) return;
+  const start = Date.now();
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+
+  setInterval(() => {
+    clock.textContent = fmt.format(new Date());
+    const s = Math.floor((Date.now() - start) / 1000);
+    uptime.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  }, 1000);
+
+  window.addEventListener('scroll', () => {
+    let current = 'profile';
+    document.querySelectorAll('section[id]').forEach(sec => {
+      if (window.scrollY >= sec.offsetTop - 120) current = sec.id;
+    });
+    sectionEl.textContent = current;
+  }, { passive: true });
+})();
